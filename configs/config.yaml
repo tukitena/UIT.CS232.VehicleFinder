@@ -1,0 +1,49 @@
+# Cấu hình VehicleFinder. Nguồn: doc/VehicleFinder_Project_Decisions.md (mục 4, 5, 6).
+# selected_method giữ TBD cho đến khi ADR-001 được khóa sau giai đoạn Development.
+
+seed: 42
+top_k: 5
+similarity: cosine
+
+paths:
+  data_dir: data
+  gallery_dir: data/gallery
+  development_dir: data/development
+  metadata: data/metadata.csv
+  development_gt: data/development_ground_truth.csv
+  evaluation_gt: data/evaluation_ground_truth.csv
+  artifacts_dir: artifacts
+  results_dir: results
+
+selection:
+  adr_id: ADR-001
+  status: pending
+  candidates: [hog, sift_bovw]
+  fixed_method: clip
+  selection_split: development
+  primary_metric: hit_at_5
+  selected_method: TBD
+
+features:
+  hog:
+    input_size: [128, 128]
+    grayscale: true
+    orientations: 9
+    pixels_per_cell: [8, 8]
+    cells_per_block: [2, 2]
+    block_norm: L2-Hys
+    final_norm: L2
+    padding_color: 0   # TBD: xác nhận khi triển khai (mục 4.1)
+
+  sift_bovw:
+    vocabulary_size: 128
+    kmeans_random_state: 42
+    final_norm: L2
+    empty_image_policy: zero_vector   # ảnh không có keypoint: vector 0, cảnh báo, không bỏ khỏi mẫu số
+
+  clip:
+    model_name: ViT-B/32
+    checkpoint: TBD       # ghi rõ checkpoint và phiên bản thư viện khi cài
+    embedding_dim: 512
+    final_norm: L2
+    device: cpu           # cpu mặc định; cuda tùy chọn

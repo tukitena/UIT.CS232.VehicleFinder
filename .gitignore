@@ -1,0 +1,27 @@
+# Tài liệu nội bộ nhóm — không đưa vào git
+doc/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dữ liệu và artifact tái tạo được
+artifacts/
+results/**/*.tmp
+
+# Cache và model checkpoint
+.cache/
+*.pt
+*.pth
+*.ckpt
+*.joblib
+*.npz
+
+# IDE và hệ thống
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+data/raw/
