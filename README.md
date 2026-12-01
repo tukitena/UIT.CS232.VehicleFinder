@@ -12,7 +12,7 @@ Tìm kiếm ảnh phương tiện giao thông theo loại xe, dùng đặc trưn
 - Revision bộ gốc: `TBD`
 - Giấy phép: `TBD`
 - Revision đã ghim: `256ee233a8e4ed296ed15ae7a8a8972bb45f45f1`
-- Bộ con 50 ảnh Gallery và 10 ảnh Development được tạo từ bộ gốc bằng `scripts/prepare_dataset.py` (seed 42). 10 truy vấn Evaluation là ảnh đầu của mỗi lớp trong Gallery. Nguồn từng ảnh ghi trong `data/metadata.csv` (cột `original_filename` và `source`).
+- Bộ con 50 ảnh Gallery được tạo từ bộ gốc bằng `scripts/prepare_dataset.py` (seed 42). 10 truy vấn Evaluation (`data/evaluation_ground_truth.csv`) là ảnh đầu của mỗi lớp trong tập 50 ảnh Gallery (tự động loại chính ảnh truy vấn khi đánh giá). Nguồn từng ảnh ghi trong `data/metadata.csv` (cột `original_filename` và `source`).
 - Dataset card ghi ảnh thu thập từ Bing, Baidu, DuckDuckGo, Google Images và Reddit. Ảnh chỉ dùng cho mục đích học tập.
 
 ## Phương pháp
@@ -31,7 +31,7 @@ uv sync
 
 ## Chạy
 
-Tạo bộ dữ liệu (tải khoảng 64 ảnh ứng viên từ Hugging Face vào `data/raw/`):
+Tạo bộ dữ liệu (tải các ảnh ứng viên từ Hugging Face vào `data/raw/` và xuất 50 ảnh vào `data/gallery/`):
 
 ```powershell
 uv run python scripts/prepare_dataset.py

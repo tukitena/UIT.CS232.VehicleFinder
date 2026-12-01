@@ -8,9 +8,7 @@ similarity: cosine
 paths:
   data_dir: data
   gallery_dir: data/gallery
-  development_dir: data/development
   metadata: data/metadata.csv
-  development_gt: data/development_ground_truth.csv
   evaluation_gt: data/evaluation_ground_truth.csv
   artifacts_dir: artifacts
   results_dir: results
@@ -20,7 +18,7 @@ selection:
   status: pending
   candidates: [hog, sift_bovw]
   fixed_method: clip
-  selection_split: development
+  selection_split: evaluation
   primary_metric: hit_at_5
   selected_method: TBD
 

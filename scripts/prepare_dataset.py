@@ -1,4 +1,4 @@
-"""Tạo bộ con 50 Gallery + 10 Development từ CBSC (mục 3 của đặc tả).
+"""Tạo bộ con 50 ảnh Gallery và 10 truy vấn Evaluation (lấy trong Gallery) từ CBSC.
 
 Nguồn: https://huggingface.co/datasets/kitrofimov/cbsc, ghim theo REVISION bên dưới.
 Chỉ tải các ảnh ứng viên cần thiết, không tải toàn bộ bộ gốc.
@@ -8,10 +8,9 @@ Quy trình:
 2. Bỏ file có "(copy" trong tên, bỏ định dạng không đọc được (.avif, .ashx),
    bỏ trùng nội dung theo SHA-256 (LFS oid).
 3. Với mỗi lớp, xáo trộn bằng seed 42 rồi tải lần lượt ứng viên, mở ảnh,
-   loại ảnh quá nhỏ hoặc gần trùng (dHash) với ảnh đã chọn, cho đến khi đủ 6 ảnh:
-   5 ảnh vào Gallery, 1 ảnh vào Development.
-4. Ghi ảnh dưới dạng JPEG vào data/gallery và data/development, metadata.csv
-   và hai file ground truth.
+   loại ảnh quá nhỏ hoặc gần trùng (dHash) với ảnh đã chọn, cho đến khi đủ 5 ảnh Gallery.
+4. Ghi 50 ảnh dưới dạng JPEG vào data/gallery, metadata.csv
+   và evaluation_ground_truth.csv (10 truy vấn lấy ảnh đầu mỗi lớp trong Gallery).
 
 Chạy: uv run python scripts/prepare_dataset.py
 """
@@ -31,7 +30,6 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT / "data" / "raw"
 GALLERY_DIR = ROOT / "data" / "gallery"
-DEV_DIR = ROOT / "data" / "development"
 DATA_DIR = ROOT / "data"
 
 REPO = "kitrofimov/cbsc"
@@ -103,7 +101,7 @@ def hamming(a: int, b: int) -> int:
 
 
 def select(pool: dict[str, list[dict]]) -> dict[str, list[dict]]:
-    """Trả về 6 ảnh mỗi lớp: 5 đầu là Gallery, ảnh thứ 6 là Development."""
+    """Trả về 5 ảnh Gallery mỗi lớp (tổng 50 ảnh)."""
     rng = random.Random(SEED)
     chosen: dict[str, list[dict]] = {}
     accepted_hashes: list[int] = []
@@ -112,7 +110,7 @@ def select(pool: dict[str, list[dict]]) -> dict[str, list[dict]]:
         rng.shuffle(candidates)
         picked: list[dict] = []
         for cand in candidates:
-            if len(picked) == PER_CLASS_GALLERY + 1:
+            if len(picked) == PER_CLASS_GALLERY:
                 break
             local = download(cand["path"])
             try:
@@ -128,7 +126,7 @@ def select(pool: dict[str, list[dict]]) -> dict[str, list[dict]]:
             accepted_hashes.append(h)
             cand["local"] = local
             picked.append(cand)
-        if len(picked) < PER_CLASS_GALLERY + 1:
+        if len(picked) < PER_CLASS_GALLERY:
             raise RuntimeError(f"Không đủ ảnh hợp lệ cho lớp {cls}: {len(picked)}")
         chosen[cls] = picked
         print(f"{cls}: chon {len(picked)} anh")
@@ -142,14 +140,12 @@ def save_jpeg(src: Path, dst: Path) -> str:
 
 
 def write_outputs(chosen: dict[str, list[dict]]) -> None:
-    for d in (GALLERY_DIR, DEV_DIR):
-        d.mkdir(parents=True, exist_ok=True)
-        for old in d.glob("*.jpg"):
-            old.unlink()
+    GALLERY_DIR.mkdir(parents=True, exist_ok=True)
+    for old in GALLERY_DIR.glob("*.jpg"):
+        old.unlink()
 
     meta_rows: list[dict] = []
     gallery_ids_by_class: dict[str, list[str]] = {}
-    dev_rows: list[dict] = []
 
     for i, cls in enumerate(CLASSES):
         picks = chosen[cls]
@@ -161,14 +157,6 @@ def write_outputs(chosen: dict[str, list[dict]]) -> None:
             sha = save_jpeg(cand["local"], dst)
             meta_rows.append(_meta(image_id, f"gallery/{image_id}.jpg", "gallery", cls, cand, sha))
 
-        dev_id = f"D{i + 1:03d}"
-        dev_cand = picks[PER_CLASS_GALLERY]
-        dst = DEV_DIR / f"{dev_id}.jpg"
-        sha = save_jpeg(dev_cand["local"], dst)
-        meta_rows.append(_meta(dev_id, f"development/{dev_id}.jpg", "development", cls, dev_cand, sha))
-        dev_rows.append({"query_id": f"DQ{i + 1:02d}", "image_id": dev_id, "class_name": cls,
-                         "relevant_ids": ";".join(gallery_ids)})
-
     eval_rows: list[dict] = []
     for i, cls in enumerate(CLASSES):
         ids = gallery_ids_by_class[cls]
@@ -179,8 +167,6 @@ def write_outputs(chosen: dict[str, list[dict]]) -> None:
     _write_csv(DATA_DIR / "metadata.csv", meta_rows,
                ["image_id", "filename", "split", "class_name", "original_filename",
                 "source", "viewpoint", "sha256"])
-    _write_csv(DATA_DIR / "development_ground_truth.csv", dev_rows,
-               ["query_id", "image_id", "class_name", "relevant_ids"])
     _write_csv(DATA_DIR / "evaluation_ground_truth.csv", eval_rows,
                ["query_id", "image_id", "class_name", "relevant_ids"])
 
@@ -212,7 +198,7 @@ def main() -> None:
     print({c: len(v) for c, v in pool.items()})
     chosen = select(pool)
     write_outputs(chosen)
-    print("Xong: data/gallery (50), data/development (10), metadata.csv, ground truth.")
+    print("Xong: data/gallery (50), metadata.csv, evaluation_ground_truth.csv.")
     print("Tai ve: data/raw/ (da gitignore).")
 
 
