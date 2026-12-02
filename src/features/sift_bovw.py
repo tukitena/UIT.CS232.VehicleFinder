@@ -24,19 +24,25 @@ logger = logging.getLogger(__name__)
 
 
 def _to_grayscale(image: Any, max_side: int | None = 512) -> np.ndarray:
-    """Chuyển đổi Path/str/PIL.Image/np.ndarray sang ảnh xám uint8 (resize nếu vượt max_side)."""
+    """Ảnh xám uint8; ndarray nhận uint8 hoặc float hữu hạn trong [0, 1], RGB/RGBA."""
     if isinstance(image, (str, Path)):
         with Image.open(image) as pil_img:
             arr = np.asarray(pil_img.convert("L"), dtype=np.uint8)
     elif isinstance(image, Image.Image):
         arr = np.asarray(image.convert("L"), dtype=np.uint8)
     elif isinstance(image, np.ndarray):
+        if np.issubdtype(image.dtype, np.floating):
+            if not np.isfinite(image).all() or np.any(image < 0) or np.any(image > 1):
+                raise ValueError("Float image values must be finite and in [0, 1].")
+            image = np.rint(image * 255).astype(np.uint8)
+        elif image.dtype != np.uint8:
+            raise TypeError("Image ndarray must have dtype uint8 or floating point in [0, 1].")
         if image.ndim == 2:
-            arr = image.astype(np.uint8, copy=False)
+            arr = image
         elif image.ndim == 3 and image.shape[2] == 3:
-            arr = cv2.cvtColor(image.astype(np.uint8, copy=False), cv2.COLOR_RGB2GRAY)
+            arr = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
         elif image.ndim == 3 and image.shape[2] == 4:
-            arr = cv2.cvtColor(image.astype(np.uint8, copy=False), cv2.COLOR_RGBA2GRAY)
+            arr = cv2.cvtColor(image, cv2.COLOR_RGBA2GRAY)
         else:
             raise ValueError(f"Unsupported ndarray shape for image: {image.shape}")
     else:
@@ -126,9 +132,9 @@ class SIFTBoVWExtractor(BaseFeatureExtractor):
         self.kmeans = MiniBatchKMeans(
             n_clusters=self.vocabulary_size,
             random_state=self.kmeans_random_state,
-            batch_size=min(1024, len(stacked)),
-            n_init=10,
-            max_iter=300,
+            batch_size=min(int(self.config.get("kmeans_batch_size", 1024)), len(stacked)),
+            n_init=int(self.config.get("kmeans_n_init", 10)),
+            max_iter=int(self.config.get("kmeans_max_iter", 300)),
         )
         self.kmeans.fit(stacked)
 
