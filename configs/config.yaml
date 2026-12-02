@@ -37,7 +37,14 @@ features:
 
   sift_bovw:
     vocabulary_size: 128
+    nfeatures: 500        # số keypoint tốt nhất yêu cầu từ OpenCV (có thể vượt khi đồng hạng)
+    max_side: 512         # cạnh dài tối đa, giữ tỷ lệ; null để không resize
+    use_tfidf: true       # histogram đếm -> TF-IDF học trên Gallery -> L2
+    # Thuật toán: sklearn.cluster.MiniBatchKMeans
     kmeans_random_state: 42
+    kmeans_batch_size: 1024  # thực tế min(giá trị này, tổng số descriptor)
+    kmeans_n_init: 10
+    kmeans_max_iter: 300
     final_norm: L2
     empty_image_policy: zero_vector   # ảnh không có keypoint: vector 0, cảnh báo, không bỏ khỏi mẫu số
 

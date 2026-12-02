@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from src.features.base import BaseFeatureExtractor
-from src.features.sift_bovw import SIFTBoVWExtractor
+from src.features.sift_bovw import SIFTBoVWExtractor, _to_grayscale
 
 
 def _make_textured_images(count: int = 4, size: int = 160) -> list[np.ndarray]:
@@ -91,3 +91,34 @@ def test_sift_bovw_deterministic_with_seed():
     ext2 = SIFTBoVWExtractor({"vocabulary_size": 16, "kmeans_random_state": 42}).fit(images)
 
     assert np.allclose(ext1.extract_batch(images), ext2.extract_batch(images), atol=1e-6)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("channels", [None, 3, 4])
+def test_normalized_float_image_matches_uint8(channels, dtype):
+    rng = np.random.default_rng(42)
+    shape = (64, 80) if channels is None else (64, 80, channels)
+    image = rng.integers(0, 256, shape, dtype=np.uint8)
+    actual = _to_grayscale(image.astype(dtype) / 255)
+    np.testing.assert_array_equal(actual, _to_grayscale(image))
+
+
+@pytest.mark.parametrize("value", [-0.1, 1.1, np.nan, np.inf])
+def test_invalid_float_image_is_rejected(value):
+    image = np.full((16, 16), value, dtype=np.float32)
+    with pytest.raises(ValueError, match="finite.*\\[0, 1\\]"):
+        _to_grayscale(image)
+
+
+def test_float_query_matches_uint8_query():
+    images = _make_textured_images()
+    extractor = SIFTBoVWExtractor({"vocabulary_size": 16}).fit(images)
+    expected = extractor.extract(images[0])
+    actual = extractor.extract(images[0].astype(np.float32) / 255)
+    assert np.isclose(np.linalg.norm(actual), 1)
+    np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+
+def test_non_uint8_integer_image_is_rejected():
+    with pytest.raises(TypeError, match="dtype uint8"):
+        _to_grayscale(np.full((16, 16), 1000, dtype=np.uint16))

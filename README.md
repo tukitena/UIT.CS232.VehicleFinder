@@ -9,10 +9,10 @@ Tìm kiếm ảnh phương tiện giao thông theo loại xe, dùng đặc trưn
 ## Nguồn dữ liệu
 
 - Bộ gốc: [Car Body Style Classification (CBSC)](https://huggingface.co/datasets/kitrofimov/cbsc)
-- Revision bộ gốc: `TBD`
-- Giấy phép: `TBD`
 - Revision đã ghim: `256ee233a8e4ed296ed15ae7a8a8972bb45f45f1`
-- Bộ con 50 ảnh Gallery và 10 ảnh Development được tạo từ bộ gốc bằng `scripts/prepare_dataset.py` (seed 42). 10 truy vấn Evaluation là ảnh đầu của mỗi lớp trong Gallery. Nguồn từng ảnh ghi trong `data/metadata.csv` (cột `original_filename` và `source`).
+- Bộ con gồm 50 ảnh Gallery (10 lớp × 5 ảnh) và 10 ảnh Development độc lập (`D001`–`D010`, 1 ảnh/lớp), tạo bằng `scripts/prepare_dataset.py` với seed 42. Nguồn và SHA-256 từng ảnh ghi trong `data/metadata.csv`.
+- Development dùng `data/development_ground_truth.csv` để chọn HOG hoặc SIFT + BoVW và khóa ADR-001. Chỉ sau đó mới đánh giá chính thức; không dùng Evaluation để chọn phương pháp hoặc tham số.
+- 10 truy vấn Evaluation (`data/evaluation_ground_truth.csv`) lấy ảnh đầu mỗi lớp trong Gallery. Khi triển khai đánh giá phải loại chính ảnh truy vấn; mỗi query còn 4 ảnh đúng, còn Development có 5 ảnh đúng.
 - Dataset card ghi ảnh thu thập từ Bing, Baidu, DuckDuckGo, Google Images và Reddit. Ảnh chỉ dùng cho mục đích học tập.
 
 ## Phương pháp
@@ -20,6 +20,8 @@ Tìm kiếm ảnh phương tiện giao thông theo loại xe, dùng đặc trưn
 Nghiên cứu ba biểu diễn: HOG, SIFT + BoVW và CLIP ViT-B/32. Sản phẩm cuối cùng có hai biểu diễn: phương pháp truyền thống đã chọn trên tập Development (`TBD`, xem [ADR-001](doc/06_METHOD_SELECTION.md)) và CLIP ViT-B/32.
 
 Độ đo: cosine similarity. Top-K = 5. Chỉ số chính: Hit@5.
+
+SIFT + BoVW hiện dùng grayscale, giữ tỷ lệ với cạnh dài tối đa 512 px, `nfeatures=500`, từ điển 128 words học bằng `MiniBatchKMeans` trên Gallery. Histogram được nhân TF-IDF (bật mặc định), rồi chuẩn hóa L2. Vocabulary và IDF chỉ học trên Gallery, dùng lại cho Development và Evaluation. Tham số được khai báo trong [configs/config.yaml](configs/config.yaml); giải thích TF-IDF/L2 tại [03_METHODOLOGY.md](doc/03_METHODOLOGY.md).
 
 ## Cài đặt
 
@@ -31,7 +33,7 @@ uv sync
 
 ## Chạy
 
-Tạo bộ dữ liệu (tải khoảng 64 ảnh ứng viên từ Hugging Face vào `data/raw/`):
+Tạo bộ dữ liệu (tải khoảng 64 ảnh ứng viên vào `data/raw/`, xuất 50 ảnh vào `data/gallery/`, 10 ảnh vào `data/development/`, metadata và hai file ground truth):
 
 ```powershell
 uv run python scripts/prepare_dataset.py
