@@ -17,7 +17,9 @@ Tìm kiếm ảnh phương tiện giao thông theo loại xe, dùng đặc trưn
 
 ## Phương pháp
 
-Nghiên cứu ba biểu diễn: HOG, SIFT + BoVW và CLIP ViT-B/32. Sản phẩm cuối cùng có hai biểu diễn: phương pháp truyền thống đã chọn trên tập Development (`TBD`, xem [ADR-001](doc/06_METHOD_SELECTION.md)) và CLIP ViT-B/32.
+Nghiên cứu ba biểu diễn: HOG, SIFT + BoVW và CLIP ViT-B/32. Sản phẩm cuối cùng có hai biểu diễn: phương pháp truyền thống đã chọn trên tập Development là **HOG** (xem [ADR-001](doc/06_METHOD_SELECTION.md)) và CLIP ViT-B/32.
+
+HOG: grayscale, cắt vuông căn giữa rồi resize về 128 × 128 (center crop), 9 orientations, cell 8 × 8, block 2 × 2, L2-Hys, vector 8.100 chiều chuẩn hóa L2.
 
 Độ đo: cosine similarity. Top-K = 5. Chỉ số chính: Hit@5.
 
@@ -39,11 +41,16 @@ Tạo bộ dữ liệu (tải khoảng 64 ảnh ứng viên vào `data/raw/`, xu
 uv run python scripts/prepare_dataset.py
 ```
 
+So sánh HOG và SIFT + BoVW trên tập Development (ghi kết quả vào `results/development/`):
+
+```powershell
+uv run python scripts/run_experiments.py
+```
+
 Các lệnh dưới đây chưa được triển khai:
 
 ```powershell
 uv run python scripts/build_index.py
-uv run python scripts/run_experiments.py
 uv run streamlit run app.py
 ```
 
@@ -55,7 +62,15 @@ uv run pytest
 
 ## Kết quả
 
-`TBD`. Xem [05_EXPERIMENTS.md](doc/05_EXPERIMENTS.md) và thư mục `results/`.
+Development (10 truy vấn, 5 ảnh đúng mỗi truy vấn):
+
+| Phương pháp | Hit@5 | Recall@5 | MRR@5 | Latency (ms) |
+|---|---:|---:|---:|---:|
+| HOG (center crop) | 0,70 | 0,18 | 0,408 | ≈ 7,6 |
+| HOG (letterbox, biến thể) | 0,50 | 0,14 | 0,267 | ≈ 7,6 |
+| SIFT + BoVW | 0,50 | 0,12 | 0,278 | ≈ 23 |
+
+HOG (center crop) được chọn theo quy tắc ADR-001 (thắng ở Hit@5). Evaluation: `TBD`. Xem [05_EXPERIMENTS.md](doc/05_EXPERIMENTS.md) và thư mục `results/`.
 
 ## Tài liệu
 

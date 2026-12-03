@@ -1,5 +1,5 @@
 # Cấu hình VehicleFinder. Nguồn: doc/VehicleFinder_Project_Decisions.md (mục 4, 5, 6).
-# selected_method giữ TBD cho đến khi ADR-001 được khóa sau giai đoạn Development.
+# ADR-001 đã khóa sau giai đoạn Development: selected_method = hog.
 
 seed: 42
 top_k: 5
@@ -17,12 +17,12 @@ paths:
 
 selection:
   adr_id: ADR-001
-  status: pending
+  status: accepted        # khóa 03/12/2026, xem doc/06_METHOD_SELECTION.md
   candidates: [hog, sift_bovw]
   fixed_method: clip
   selection_split: development
   primary_metric: hit_at_5
-  selected_method: TBD
+  selected_method: hog    # HOG (center crop) Hit@5 0,7 > SIFT + BoVW 0,5
 
 features:
   hog:
@@ -33,7 +33,8 @@ features:
     cells_per_block: [2, 2]
     block_norm: L2-Hys
     final_norm: L2
-    padding_color: 0   # TBD: xác nhận khi triển khai (mục 4.1)
+    resize_mode: center_crop_square   # cắt vuông căn giữa; chọn trên Development (ADR-001). letterbox là tùy chọn
+    padding_color: 0                  # chỉ dùng khi resize_mode: letterbox
 
   sift_bovw:
     vocabulary_size: 128

@@ -166,3 +166,26 @@ def test_hog_save_and_load_roundtrip(tmp_path: Path):
     actual = loaded.extract(img)
     assert actual.dtype == np.float32
     assert np.allclose(actual, expected, atol=1e-6)
+
+
+def test_hog_default_resize_mode_is_center_crop():
+    """ADR-001: mặc định cắt vuông căn giữa; ảnh ngang giữ phần giữa, không có padding."""
+    from src.features.hog import _center_crop_square_resize
+
+    extractor = HOGExtractor()
+    assert extractor.resize_mode == "center_crop_square"
+    wide = np.zeros((100, 300), dtype=np.uint8)
+    wide[:, 100:200] = 255  # phần giữa trắng, hai bên đen
+    out = _center_crop_square_resize(wide, (128, 128))
+    assert out.shape == (128, 128) and np.all(out == 255)
+
+
+def test_hog_letterbox_option_pads_with_padding_color():
+    """Tùy chọn letterbox: giữ tỷ lệ rồi padding; vùng padding phải đúng padding_color."""
+    from src.features.hog import _letterbox_resize
+
+    wide = np.full((50, 200), 255, dtype=np.uint8)
+    out = _letterbox_resize(wide, (128, 128), padding_color=0)
+    assert out.shape == (128, 128)
+    assert np.all(out[:40] == 0) and np.all(out[-40:] == 0)  # dải padding trên/dưới
+    assert np.all(out[64] == 255)  # nội dung ảnh giữ nguyên chiều ngang
