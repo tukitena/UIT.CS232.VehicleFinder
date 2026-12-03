@@ -1,0 +1,3 @@
+split,method,num_queries,feature_dim,hit_at_5,precision_at_5,recall_at_5,mrr_at_5,mean_query_latency_ms,index_seconds
+evaluation,hog,10,8100,0.4,0.1,0.1,0.32,14.328370003204327,0.5294899000000441
+evaluation,clip,10,512,1.0,0.58,0.58,0.95,58.10638000111794,1.9285858999937773

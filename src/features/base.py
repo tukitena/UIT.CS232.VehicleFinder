@@ -1,7 +1,6 @@
 """Interface chung cho các bộ trích xuất đặc trưng (mục 6 của đặc tả).
 
 - HOG, CLIP: fit() là no-op.
-- SIFT + BoVW: fit() học từ điển K-Means trên descriptor của Gallery.
 """
 
 from __future__ import annotations

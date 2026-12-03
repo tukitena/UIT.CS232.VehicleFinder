@@ -10,20 +10,19 @@ Tìm kiếm ảnh phương tiện giao thông theo loại xe, dùng đặc trưn
 
 - Bộ gốc: [Car Body Style Classification (CBSC)](https://huggingface.co/datasets/kitrofimov/cbsc)
 - Revision đã ghim: `256ee233a8e4ed296ed15ae7a8a8972bb45f45f1`
-- Bộ con gồm 50 ảnh Gallery (10 lớp × 5 ảnh) và 10 ảnh Development độc lập (`D001`–`D010`, 1 ảnh/lớp), tạo bằng `scripts/prepare_dataset.py` với seed 42. Nguồn và SHA-256 từng ảnh ghi trong `data/metadata.csv`.
-- Development dùng `data/development_ground_truth.csv` để chọn HOG hoặc SIFT + BoVW và khóa ADR-001. Chỉ sau đó mới đánh giá chính thức; không dùng Evaluation để chọn phương pháp hoặc tham số.
-- 10 truy vấn Evaluation (`data/evaluation_ground_truth.csv`) lấy ảnh đầu mỗi lớp trong Gallery. Khi triển khai đánh giá phải loại chính ảnh truy vấn; mỗi query còn 4 ảnh đúng, còn Development có 5 ảnh đúng.
+- Bộ con gồm 50 ảnh Gallery (10 lớp × 5 ảnh) và 10 ảnh Evaluation độc lập (`E001`–`E010`, 1 ảnh/lớp), tạo bằng `scripts/prepare_dataset.py`. Gallery dùng seed 42; Evaluation dùng seed 43 và được kiểm tra trùng nguồn, SHA-256 và gần trùng bằng dHash với các ảnh đã chọn. Nguồn, ID và SHA-256 từng ảnh ghi trong `data/metadata.csv`.
+- 10 truy vấn Evaluation (`data/evaluation_ground_truth.csv`) dùng ảnh ngoài Gallery, cùng nguồn CBSC và revision đã ghim. Mỗi truy vấn có 5 ID ảnh đúng trong Gallery, ghi ở cột `relevant_ids`. Không dùng Evaluation để chọn phương pháp hoặc tham số.
 - Dataset card ghi ảnh thu thập từ Bing, Baidu, DuckDuckGo, Google Images và Reddit. Ảnh chỉ dùng cho mục đích học tập.
 
 ## Phương pháp
 
-Nghiên cứu ba biểu diễn: HOG, SIFT + BoVW và CLIP ViT-B/32. Sản phẩm cuối cùng có hai biểu diễn: phương pháp truyền thống đã chọn trên tập Development là **HOG** (xem [ADR-001](doc/06_METHOD_SELECTION.md)) và CLIP ViT-B/32.
+Hệ thống so sánh hai biểu diễn: **HOG** (đặc trưng thủ công) và **CLIP ViT-B/32** (đặc trưng học sâu).
 
 HOG: grayscale, cắt vuông căn giữa rồi resize về 128 × 128 (center crop), 9 orientations, cell 8 × 8, block 2 × 2, L2-Hys, vector 8.100 chiều chuẩn hóa L2.
 
 Độ đo: cosine similarity. Top-K = 5. Chỉ số chính: Hit@5.
 
-SIFT + BoVW hiện dùng grayscale, giữ tỷ lệ với cạnh dài tối đa 512 px, `nfeatures=500`, từ điển 128 words học bằng `MiniBatchKMeans` trên Gallery. Histogram được nhân TF-IDF (bật mặc định), rồi chuẩn hóa L2. Vocabulary và IDF chỉ học trên Gallery, dùng lại cho Development và Evaluation. Tham số được khai báo trong [configs/config.yaml](configs/config.yaml); giải thích TF-IDF/L2 tại [03_METHODOLOGY.md](doc/03_METHODOLOGY.md).
+CLIP dùng image encoder pretrained ViT-B/32, tiền xử lý theo checkpoint, vector 512 chiều chuẩn hóa L2. Tham số hai phương pháp nằm trong [configs/config.yaml](configs/config.yaml).
 
 ## Cài đặt
 
@@ -35,22 +34,35 @@ uv sync
 
 ## Chạy
 
-Tạo bộ dữ liệu (tải khoảng 64 ảnh ứng viên vào `data/raw/`, xuất 50 ảnh vào `data/gallery/`, 10 ảnh vào `data/development/`, metadata và hai file ground truth):
+Tạo bộ dữ liệu (tải ảnh ứng viên vào `data/raw/`, xuất 50 ảnh vào `data/gallery/`, 10 ảnh vào `data/evaluation/`, metadata và ground truth Evaluation):
 
 ```powershell
 uv run python scripts/prepare_dataset.py
 ```
 
-So sánh HOG và SIFT + BoVW trên tập Development (ghi kết quả vào `results/development/`):
+Trích xuất vector Gallery cho HOG và CLIP (ghi `artifacts/*.npz`; lần đầu tải checkpoint CLIP ~338 MB):
+
+```powershell
+uv run python scripts/build_index.py
+```
+
+Đánh giá chính thức HOG và CLIP trên 10 truy vấn Evaluation độc lập ngoài Gallery (ghi vào `results/evaluation/`):
 
 ```powershell
 uv run python scripts/run_experiments.py
 ```
 
-Các lệnh dưới đây chưa được triển khai:
+Sinh báo cáo trực quan cho giảng viên từ kết quả đã lưu (không chạy lại mô hình):
 
 ```powershell
-uv run python scripts/build_index.py
+uv run python scripts/generate_evaluation_report.py
+```
+
+Mở [report.html](results/evaluation/report.html) bằng trình duyệt. Báo cáo có bảng 10 truy vấn, ảnh query, 5 ảnh phù hợp, Top-5 HOG/CLIP được đánh dấu đúng/sai và nhận xét một trường hợp chưa tốt. Ảnh được nhúng trong file nên có thể gửi riêng HTML để xem offline, hoặc dùng chức năng In của trình duyệt để lưu PDF ngang A4. Có thể đổi nơi xuất bằng `--output duong_dan/report.html`.
+
+Giao diện tìm kiếm (cần chạy `build_index.py` trước): tải ảnh lên hoặc chọn ảnh từ Gallery / Evaluation (`E001`–`E010`), so sánh Top-5 của HOG và CLIP, xem kết quả đánh giá đã lưu:
+
+```powershell
 uv run streamlit run app.py
 ```
 
@@ -62,16 +74,11 @@ uv run pytest
 
 ## Kết quả
 
-Development (10 truy vấn, 5 ảnh đúng mỗi truy vấn):
+Evaluation (10 truy vấn độc lập ngoài Gallery, 5 ảnh đúng mỗi truy vấn):
 
-| Phương pháp | Hit@5 | Recall@5 | MRR@5 | Latency (ms) |
-|---|---:|---:|---:|---:|
-| HOG (center crop) | 0,70 | 0,18 | 0,408 | ≈ 7,6 |
-| HOG (letterbox, biến thể) | 0,50 | 0,14 | 0,267 | ≈ 7,6 |
-| SIFT + BoVW | 0,50 | 0,12 | 0,278 | ≈ 23 |
+| Phương pháp | Hit@5 | Precision@5 | Recall@5 | MRR@5 | Latency CPU (ms) |
+|---|---:|---:|---:|---:|---:|
+| HOG (center crop) | 0,40 | 0,10 | 0,10 | 0,320 | ≈ 14,3 |
+| CLIP ViT-B/32 | 1,00 | 0,58 | 0,58 | 0,950 | ≈ 58,1 |
 
-HOG (center crop) được chọn theo quy tắc ADR-001 (thắng ở Hit@5). Evaluation: `TBD`. Xem [05_EXPERIMENTS.md](doc/05_EXPERIMENTS.md) và thư mục `results/`.
-
-## Tài liệu
-
-Bộ tài liệu nội bộ nằm trong `doc/`, bắt đầu từ [00_PROJECT_OVERVIEW.md](doc/00_PROJECT_OVERVIEW.md).
+Kết quả chi tiết nằm trong `results/evaluation/`.

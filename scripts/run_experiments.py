@@ -1,16 +1,15 @@
-"""Chạy thực nghiệm Development: so sánh HOG và SIFT + BoVW (mục 5.1, 5.2).
+"""Đánh giá HOG và CLIP trên 10 ảnh Evaluation độc lập ngoài Gallery.
 
-- Fit extractor chỉ trên 50 ảnh Gallery (SIFT: từ điển + IDF; HOG: no-op).
-- Trích xuất vector Gallery (đo thời gian indexing).
-- Với từng truy vấn Development: trích xuất query + cosine + xếp hạng Top-5 (đo latency, có warm-up).
-- Ghi results/development/retrieval_results.csv và results/development/metrics.csv.
-- Áp dụng quy tắc chọn ADR-001: Hit@5 > Recall@5 > MRR@5 > latency (số liệu chưa làm tròn).
+Mỗi truy vấn có 5 ảnh đúng. Không điều chỉnh phương pháp/tham số theo Evaluation.
+Trích xuất 50 ảnh Gallery, đo indexing và latency có warm-up, ghi
+retrieval_results.csv, metrics.csv, per_query_metrics.csv vào results/evaluation/.
 
 Chạy: uv run python scripts/run_experiments.py
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
 import platform
 import sys
@@ -24,11 +23,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.evaluation.evaluator import evaluate  # noqa: E402
+from src.features.clip_encoder import CLIPExtractor  # noqa: E402
 from src.features.hog import HOGExtractor  # noqa: E402
-from src.features.sift_bovw import SIFTBoVWExtractor  # noqa: E402
 from src.retrieval.engine import search  # noqa: E402
+from src.search_service import final_methods  # noqa: E402
 
-EXTRACTORS = {"hog": HOGExtractor, "sift_bovw": SIFTBoVWExtractor}
+EXTRACTORS = {"hog": HOGExtractor, "clip": CLIPExtractor}
 WARMUP_QUERIES = 2
 
 
@@ -67,19 +67,10 @@ def run_method(method: str, cfg: dict, gallery: list[dict], queries: list[dict],
     return results, latencies_ms, index_seconds, features.shape[1]
 
 
-def select(metrics_rows: list[dict]) -> tuple[str, str]:
-    """Quy tắc ADR-001: so sánh tuần tự, chỉ xét tiêu chí sau khi bằng nhau ở tiêu chí trước."""
-    a, b = metrics_rows
-    for key, higher_better in [("hit_at_5", True), ("recall_at_5", True), ("mrr_at_5", True),
-                               ("mean_query_latency_ms", False)]:
-        va, vb = a[key], b[key]
-        if va != vb:
-            win = a if (va > vb) == higher_better else b
-            return win["method"], key
-    return "hog", "implementation_complexity"
-
-
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=["evaluation"], default="evaluation")
+    mode = parser.parse_args().mode
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252
     cfg = load_config()
@@ -88,39 +79,40 @@ def main() -> None:
     meta = read_csv(ROOT / cfg["paths"]["metadata"])
     gallery = sorted([r for r in meta if r["split"] == "gallery"], key=lambda r: r["image_id"])
     by_id = {r["image_id"]: r for r in meta}
-    gt_rows = read_csv(ROOT / cfg["paths"]["development_gt"])
+    gt_rows = read_csv(ROOT / cfg["paths"][f"{mode}_gt"])
     queries = [{**q, "filename": by_id[q["image_id"]]["filename"]} for q in gt_rows]
     ground_truth = {q["query_id"]: set(q["relevant_ids"].split(";")) for q in gt_rows}
     class_of = {r["image_id"]: r["class_name"] for r in meta}
 
     assert len(gallery) == 50, f"Gallery phải có 50 ảnh, hiện có {len(gallery)}"
-    assert len(queries) == 10, f"Development phải có 10 truy vấn, hiện có {len(queries)}"
+    assert len(queries) == 10, f"{mode} phải có 10 truy vấn, hiện có {len(queries)}"
 
-    out_dir = ROOT / cfg["paths"]["results_dir"] / "development"
+    out_dir = ROOT / cfg["paths"]["results_dir"] / mode
     out_dir.mkdir(parents=True, exist_ok=True)
 
     retrieval_rows: list[dict] = []
     metrics_rows: list[dict] = []
     per_query_rows: list[dict] = []
-    for method in cfg["selection"]["candidates"]:
+    for method in final_methods(cfg):
         results, lat, index_s, dim = run_method(method, cfg, gallery, queries, data_dir, top_k)
         ev = evaluate(results, ground_truth, k=top_k)
         for q in queries:
             qid = q["query_id"]
             for r in results[qid]:
                 retrieval_rows.append({
-                    "split": "development", "method": method, "query_id": qid,
+                    "split": mode, "method": method, "query_id": qid,
                     "query_image_id": q["image_id"], "rank": r["rank"],
                     "result_image_id": r["image_id"], "score": f"{r['score']:.6f}",
                     "is_relevant": int(r["image_id"] in ground_truth[qid]),
                 })
             per_query_rows.append({
                 "method": method, "query_id": qid, "class_name": q["class_name"],
+                "query_image_id": q["image_id"], "relevant_ids": q["relevant_ids"],
                 **ev["per_query"][qid],
                 "top5_classes": ";".join(class_of[r["image_id"]] for r in results[qid]),
             })
         metrics_rows.append({
-            "split": "development", "method": method, "num_queries": ev["num_queries"],
+            "split": mode, "method": method, "num_queries": ev["num_queries"],
             "feature_dim": dim, **ev["mean"],
             "mean_query_latency_ms": float(np.mean(lat)),
             "index_seconds": index_s,
@@ -130,7 +122,6 @@ def main() -> None:
     _write(out_dir / "metrics.csv", metrics_rows)
     _write(out_dir / "per_query_metrics.csv", per_query_rows)
 
-    winner, decided_by = select(metrics_rows)
     print(f"Môi trường: Python {platform.python_version()}, {platform.platform()}, {platform.processor()}")
     for m in metrics_rows:
         print(f"{m['method']:>10}: Hit@5={m['hit_at_5']:.4f}  P@5={m['precision_at_5']:.4f}  "
@@ -140,7 +131,6 @@ def main() -> None:
     for r in per_query_rows:
         print(f"  {r['method']:>10} {r['query_id']} {r['class_name']:>10}: hit={r['hit_at_5']:.0f} "
               f"P={r['precision_at_5']:.2f} RR={r['mrr_at_5']:.2f}  top5=[{r['top5_classes']}]")
-    print(f"\nChọn theo ADR-001: {winner} (quyết định ở tiêu chí: {decided_by})")
 
 
 def _write(path: Path, rows: list[dict]) -> None:

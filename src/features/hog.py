@@ -2,7 +2,7 @@
 
 Tiền xử lý: chuyển grayscale, resize giữ nguyên tỷ lệ khung hình về input_size
 (mặc định 128x128) theo chế độ center_crop_square (mặc định: cắt vuông căn giữa, xe lấp đầy
-khung, không có viền padding giả; tốt hơn letterbox trên Development, xem ADR-001) hoặc
+khung, không có viền padding giả) hoặc
 letterbox (tùy chọn: giữ tỷ lệ rồi padding căn giữa bằng padding_color).
 Trích xuất HOG bằng scikit-image (orientations=9, pixels_per_cell=(8,8),
 cells_per_block=(2,2), block_norm='L2-Hys') -> vector 8.100 chiều, chuẩn hóa L2.

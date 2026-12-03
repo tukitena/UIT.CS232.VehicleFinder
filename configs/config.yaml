@@ -1,28 +1,18 @@
-# Cấu hình VehicleFinder. Nguồn: doc/VehicleFinder_Project_Decisions.md (mục 4, 5, 6).
-# ADR-001 đã khóa sau giai đoạn Development: selected_method = hog.
+# Cấu hình VehicleFinder: HOG và CLIP ViT-B/32.
 
 seed: 42
 top_k: 5
 similarity: cosine
+methods: [hog, clip]
 
 paths:
   data_dir: data
   gallery_dir: data/gallery
-  development_dir: data/development
+  evaluation_dir: data/evaluation
   metadata: data/metadata.csv
-  development_gt: data/development_ground_truth.csv
   evaluation_gt: data/evaluation_ground_truth.csv
   artifacts_dir: artifacts
   results_dir: results
-
-selection:
-  adr_id: ADR-001
-  status: accepted        # khóa 03/12/2026, xem doc/06_METHOD_SELECTION.md
-  candidates: [hog, sift_bovw]
-  fixed_method: clip
-  selection_split: development
-  primary_metric: hit_at_5
-  selected_method: hog    # HOG (center crop) Hit@5 0,7 > SIFT + BoVW 0,5
 
 features:
   hog:
@@ -33,25 +23,12 @@ features:
     cells_per_block: [2, 2]
     block_norm: L2-Hys
     final_norm: L2
-    resize_mode: center_crop_square   # cắt vuông căn giữa; chọn trên Development (ADR-001). letterbox là tùy chọn
+    resize_mode: center_crop_square   # cắt vuông căn giữa; letterbox là tùy chọn
     padding_color: 0                  # chỉ dùng khi resize_mode: letterbox
-
-  sift_bovw:
-    vocabulary_size: 128
-    nfeatures: 500        # số keypoint tốt nhất yêu cầu từ OpenCV (có thể vượt khi đồng hạng)
-    max_side: 512         # cạnh dài tối đa, giữ tỷ lệ; null để không resize
-    use_tfidf: true       # histogram đếm -> TF-IDF học trên Gallery -> L2
-    # Thuật toán: sklearn.cluster.MiniBatchKMeans
-    kmeans_random_state: 42
-    kmeans_batch_size: 1024  # thực tế min(giá trị này, tổng số descriptor)
-    kmeans_n_init: 10
-    kmeans_max_iter: 300
-    final_norm: L2
-    empty_image_policy: zero_vector   # ảnh không có keypoint: vector 0, cảnh báo, không bỏ khỏi mẫu số
 
   clip:
     model_name: ViT-B/32
-    checkpoint: TBD       # ghi rõ checkpoint và phiên bản thư viện khi cài
+    checkpoint: openai ViT-B-32.pt   # SHA-256 40d365715913...; openai/CLIP@d05afc4, torch 2.15.0
     embedding_dim: 512
     final_norm: L2
     device: cpu           # cpu mặc định; cuda tùy chọn
